@@ -35,7 +35,10 @@ Useful companion docs:
 
 ## Highlights
 
-- Live TV browsing with categories, search, and favorites.
+- Live TV browsing with categories, search, and favorites. Press OK on a channel
+  tile to play. Hold OK and release to open the channel menu. Press OK again
+  to add or remove a favorite, or move down to choose a playback quality
+  when available. Back closes the menu without changes.
 - Animated live previews and remote channel zapping with now/next information in fullscreen playback.
 - Movie and series details with resume, watched episodes, and next-episode playback.
 - Local catalog search with accent handling and a bounded typo fallback.

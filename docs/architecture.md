@@ -230,6 +230,11 @@ Remaining provider categories stay in provider order and the platform categories
 appear after them. Toutes les chaînes displays the complete catalog in provider
 order with separate streams. No stored channel IDs or catalog data are rewritten.
 
+In the Live grid, ChannelPress handles OK on the tile. The key release
+starts playback for a tap or opens ChannelActionsDialog for a hold. The
+first button toggles the existing favorite across grouped variants. Playback
+qualities follow when available. The corner icons do not take D-pad focus.
+
 The top bar offers section navigation, search, settings and the profile drawer.
 Settings opens account editing and the device-wide live preview mode.
 After navigation input, a directly focused Live tile can start one preview player

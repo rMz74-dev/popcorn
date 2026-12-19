@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -62,12 +61,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -152,7 +154,7 @@ internal fun LiveScreen(
     var returnLastChannel by rememberSaveable { mutableStateOf(false) }
     var returnGuideTime by rememberSaveable { mutableStateOf<Long?>(null) }
     val focusScope = rememberCoroutineScope()
-    var qualityChannelId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var actionChannelId by rememberSaveable { mutableStateOf<Int?>(null) }
     var lastMenuId by rememberSaveable { mutableStateOf(state.selectedMenuItemId) }
     var previewChannelId by remember { mutableStateOf<Int?>(null) }
     var gridPosition by remember { mutableStateOf<Offset?>(null) }
@@ -219,7 +221,7 @@ internal fun LiveScreen(
         }
     }
     val previewChannel = if (
-        directView != DirectView.Guide && allowPreviewAfterInput && qualityChannelId == null &&
+        directView != DirectView.Guide && allowPreviewAfterInput && actionChannelId == null &&
         previewMode != LivePreviewMode.Off && LocalWindowInfo.current.isWindowFocused
     ) {
         previewChannelId?.let { id -> state.visibleChannels.firstOrNull { it.streamId == id } }
@@ -377,7 +379,7 @@ internal fun LiveScreen(
                             programmeGuides = programmeGuides.takeIf { directView == DirectView.Now },
                             now = now,
                             qualityChannelIds = state.variantsByChannelId.keys,
-                            onQualitySelected = { qualityChannelId = it },
+                            onShowActions = { actionChannelId = it },
                             onPreviewFocusChanged = { id, isFocused ->
                                 if (isFocused) {
                                     previewChannelId = id
@@ -408,21 +410,26 @@ internal fun LiveScreen(
             }
         }
     }
-    val qualityChannel = qualityChannelId?.let { id -> state.visibleChannels.firstOrNull { it.streamId == id } }
-    val variants = state.variantsByChannelId[qualityChannelId]
-    if (qualityChannel != null && variants != null) {
-        ChannelQualitiesDialog(
-            channel = qualityChannel,
-            variants = variants,
+    val actionChannel = actionChannelId?.let { id -> state.visibleChannels.firstOrNull { it.streamId == id } }
+    if (actionChannel != null) {
+        val dismiss = {
+            returnChannelId = actionChannel.streamId
+            actionChannelId = null
+            entryFocusPending = true
+        }
+        ChannelActionsDialog(
+            channel = actionChannel,
+            variants = state.variantsByChannelId[actionChannel.streamId].orEmpty(),
+            isFavorite = actionChannel.streamId in visibleFavorites,
+            onToggleFavorite = {
+                dismiss()
+                toggleVisibleFavorite(actionChannel)
+            },
             onSelect = { variant ->
-                qualityChannelId = null
-                playChannel(variant.channel.copy(name = qualityChannel.name), tileId = qualityChannel.streamId)
+                actionChannelId = null
+                playChannel(variant.channel.copy(name = actionChannel.name), tileId = actionChannel.streamId)
             },
-            onBack = {
-                returnChannelId = qualityChannelId
-                qualityChannelId = null
-                entryFocusPending = true
-            },
+            onBack = dismiss,
         )
     }
 
@@ -435,7 +442,7 @@ private fun ChannelGrid(
     gridState: LazyGridState,
     sportsFocus: FocusRequester?,
     qualityChannelIds: Set<Int>,
-    onQualitySelected: (Int) -> Unit,
+    onShowActions: (Int) -> Unit,
     onExitLeft: () -> Boolean,
     restoreChannelId: Int?,
     onFocusRestored: () -> Unit,
@@ -483,11 +490,8 @@ private fun ChannelGrid(
                 },
                 onChannelSelected = onChannelSelected,
                 onFavoriteToggled = onFavoriteToggled,
-                onShowQualities = if (channel.streamId in qualityChannelIds) {
-                    { onQualitySelected(channel.streamId) }
-                } else {
-                    null
-                },
+                hasQualities = channel.streamId in qualityChannelIds,
+                onShowActions = { onShowActions(channel.streamId) },
             )
         }
     }
@@ -500,18 +504,40 @@ private fun ChannelCard(
     isFavorite: Boolean,
     onChannelSelected: (LiveChannel) -> Unit,
     onFavoriteToggled: (LiveChannel) -> Unit,
-    onShowQualities: (() -> Unit)?,
+    hasQualities: Boolean,
+    onShowActions: () -> Unit,
     showProgrammes: Boolean,
     programmeGuide: LiveProgrammeGuide?,
     now: Long,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
+    val press = remember(channel.streamId) { ChannelPress() }
+    val timeout = LocalViewConfiguration.current.longPressTimeoutMillis
     val halo = animateFloatAsState(if (focused) 1f else 0f, tween(PopcornMotion.FOCUS_MILLIS, easing = PopcornMotion.Easing), label = "Halo du focus")
     val shape = RoundedCornerShape(ChannelCornerRadius)
     Box(
         modifier = modifier
-            .onFocusChanged { focused = it.hasFocus }
+            .onFocusChanged {
+                focused = it.hasFocus
+                if (!it.hasFocus) press.cancel()
+            }
+            .onPreviewKeyEvent { event ->
+                if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) {
+                    return@onPreviewKeyEvent false
+                }
+                val key = event.nativeKeyEvent
+                if (event.type == KeyEventType.KeyDown) {
+                    press.down(key.repeatCount, key.isLongPress)
+                } else if (event.type == KeyEventType.KeyUp) {
+                    when (press.release(key.eventTime - key.downTime, timeout, key.isCanceled)) {
+                        ChannelPress.Action.Play -> onChannelSelected(channel)
+                        ChannelPress.Action.Menu -> onShowActions()
+                        null -> Unit
+                    }
+                }
+                true
+            }
             .aspectRatio(if (showProgrammes) 1.33f else 1.72f)
             .clip(shape)
             .background(SurfaceHigh)
@@ -521,8 +547,7 @@ private fun ChannelCard(
                 indication = null,
                 role = Role.Button,
                 onClick = { onChannelSelected(channel) },
-            )
-            .focusable(interactionSource = interactionSource),
+            ),
     ) {
         Column(Modifier.fillMaxSize()) {
             Box(
@@ -544,11 +569,11 @@ private fun ChannelCard(
                     framed = false,
                     fallbackStyle = MaterialTheme.typography.displayLarge,
                 )
-                if (focused && onShowQualities != null) {
+                if (focused && hasQualities) {
                     ChannelCardButton(
                         icon = Icons.Rounded.Settings,
                         label = "Qualités de lecture",
-                        onClick = onShowQualities,
+                        onClick = onShowActions,
                         modifier = Modifier.align(Alignment.TopStart).padding(ChannelActionInset),
                     )
                 }
@@ -632,13 +657,13 @@ private fun ChannelCardButton(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(ChannelActionSize)
+            .focusProperties { canFocus = false }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
-            .focusable(interactionSource = interactionSource)
             .semantics {
                 contentDescription = label
             }
@@ -656,9 +681,11 @@ private fun ChannelCardButton(
 }
 
 @Composable
-private fun ChannelQualitiesDialog(
+private fun ChannelActionsDialog(
     channel: LiveChannel,
     variants: List<LiveChannelVariant>,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onSelect: (LiveChannelVariant) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -688,19 +715,24 @@ private fun ChannelQualitiesDialog(
                 color = TextPrimary,
                 style = MaterialTheme.typography.headlineSmall,
             )
-            Text("Qualité de lecture", color = TextSecondary)
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.heightIn(max = 245.dp),
-            ) {
-                itemsIndexed(variants, key = { _, variant -> variant.channel.streamId }) { index, variant ->
-                    TvActionButton(
-                        label = labels[index],
-                        onClick = { onSelect(variant) },
-                        modifier = Modifier.fillMaxWidth().then(
-                            if (index == 0) Modifier.focusRequester(firstOption) else Modifier,
-                        ),
-                    )
+            TvActionButton(
+                label = if (isFavorite) "★  Retirer des favoris" else "☆  Ajouter aux favoris",
+                onClick = onToggleFavorite,
+                modifier = Modifier.fillMaxWidth().focusRequester(firstOption),
+            )
+            if (variants.isNotEmpty()) {
+                Text("Qualité de lecture", color = TextSecondary)
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.heightIn(max = 220.dp),
+                ) {
+                    itemsIndexed(variants, key = { _, variant -> variant.channel.streamId }) { index, variant ->
+                        TvActionButton(
+                            label = labels[index],
+                            onClick = { onSelect(variant) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             TvActionButton("Annuler", onBack, Modifier.fillMaxWidth())
