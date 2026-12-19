@@ -55,7 +55,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.BehindLiveWindowException
 import androidx.media3.ui.PlayerView
-import com.popcorn.live.R
 import com.popcorn.live.ui.components.TvActionButton
 import com.popcorn.live.ui.theme.SurfaceLow
 import com.popcorn.live.ui.theme.TextPrimary
@@ -332,7 +331,7 @@ fun PlayerScreen(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { viewContext ->
-                    (LayoutInflater.from(viewContext).inflate(R.layout.popcorn_player_view, null) as PlayerView).apply {
+                    (LayoutInflater.from(viewContext).inflate(playerViewLayout(), null) as PlayerView).apply {
                         this.player = player
                         setEnableComposeSurfaceSyncWorkaround(true)
                         keepScreenOn = true

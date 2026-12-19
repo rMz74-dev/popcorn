@@ -31,6 +31,12 @@ and artwork loading can continue in the background.
 
 `PlaybackViewModel` owns the selected playback item. When it has a value, `MainActivity` renders `PlayerScreen` full-screen instead of a catalog screen.
 
+Both PlayerScreen and LiveChannelPreview use `playerViewLayout()`. On Fire TV
+AFTKA it selects Media3 SurfaceView because TextureView produced blue skin
+tones during playback. Other models keep TextureView. Check the actual HDMI
+picture when testing this device. ADB screenshots can still show swapped red
+and blue channels even when the TV displays the correct colors.
+
 Movie and series ViewModels are created on first entering their section. This avoids
 constructing those screen ViewModels during startup.
 `rememberSaveableStateHolder` retains the catalog and side-menu state while

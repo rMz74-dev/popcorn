@@ -50,10 +50,10 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.popcorn.live.R
 import com.popcorn.live.config.LivePreviewMode
 import com.popcorn.live.ui.player.PlaybackUrls
 import com.popcorn.live.ui.player.SelectedPlayback
+import com.popcorn.live.ui.player.playerViewLayout
 import com.popcorn.live.ui.theme.Obsidian
 import com.popcorn.live.ui.theme.OutlineGhost
 import com.popcorn.live.ui.theme.TextPrimary
@@ -181,7 +181,7 @@ internal fun LiveChannelPreview(
             finishedListener = { if (fullscreen && it == viewport) onFullscreenReached() },
         )
         val previewCorner = 32.dp
-        // Resize the video layer without remeasuring or detaching the TextureView.
+        // Resize the video layer without remeasuring or detaching the video surface.
         Box(
             Modifier.matchParentSize()
                 .graphicsLayer {
@@ -204,7 +204,7 @@ internal fun LiveChannelPreview(
                 modifier = Modifier.matchParentSize(),
                 factory = { viewContext ->
                     val parent = FrameLayout(viewContext)
-                    (LayoutInflater.from(viewContext).inflate(R.layout.popcorn_player_view, parent, false) as PlayerView).apply {
+                    (LayoutInflater.from(viewContext).inflate(playerViewLayout(), parent, false) as PlayerView).apply {
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         isFocusable = false
